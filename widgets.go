@@ -180,30 +180,34 @@ func (c *canvas) cols() int { return (c.w - 2*margin) / textWidth(c.f.tiny, "0")
 func renderFooter(c *canvas, cfg *Config, now time.Time, stats Stats, st screenState) {
 	y := c.h - 22
 	c.hline(0, c.w, y, black)
+	// The address of the web UI stays on the right in every state: a failed key is
+	// exactly when it is needed, and it is the only way to fix one without a computer.
+	left, ink := "", ink1
+	alert := false
 	switch {
 	case st.syncing:
-		c.fill(image.Rect(0, y, c.w, c.h), black)
-		c.text(c.f.tiny, margin, y+16, "> syncing with posthog ...", paper)
-		return
+		left, alert = "> syncing with posthog ...", true
 	case st.notice != "":
-		c.fill(image.Rect(0, y, c.w, c.h), black)
-		c.text(c.f.tiny, margin, y+16, truncate("> "+st.notice, c.cols()), paper)
-		return
+		left, alert = "> "+st.notice, true
 	case stats.Failed > 0:
+		left, alert = fmt.Sprintf("!! %d/%d failed: %s", stats.Failed, stats.Ran, stats.LastErr), true
+	default:
+		left = fmt.Sprintf("%dq", stats.Ran)
+		if stats.Cached > 0 {
+			left += fmt.Sprintf("+%d cached", stats.Cached)
+		}
+		left += fmt.Sprintf("  %.1fs  next %s", stats.Took.Seconds(), st.next.In(cfg.location).Format("15:04"))
+	}
+	room := c.w - 2*margin
+	if alert {
 		c.fill(image.Rect(0, y, c.w, c.h), black)
-		msg := fmt.Sprintf("!! %d/%d queries failed: %s", stats.Failed, stats.Ran, stats.LastErr)
-		c.text(c.f.tiny, margin, y+16, truncate(msg, c.cols()), paper)
-		return
+		ink = paper
 	}
-	left := fmt.Sprintf("%dq", stats.Ran)
-	if stats.Cached > 0 {
-		left += fmt.Sprintf("+%d cached", stats.Cached)
-	}
-	left += fmt.Sprintf("  %.1fs  next %s", stats.Took.Seconds(), st.next.In(cfg.location).Format("15:04"))
-	c.text(c.f.tiny, margin, y+16, left, ink1)
 	if st.webURL != "" {
-		c.textRight(c.f.tiny, c.w-margin, y+16, st.webURL, black)
+		c.textRight(c.f.tiny, c.w-margin, y+16, st.webURL, ink)
+		room -= textWidth(c.f.tiny, st.webURL) + 2*textWidth(c.f.tiny, "0")
 	}
+	c.text(c.f.tiny, margin, y+16, truncate(left, room/textWidth(c.f.tiny, "0")), ink)
 }
 
 // ---------------------------------------------------------------- widgets

@@ -60,6 +60,11 @@ func (p *posthogSource) Run(sql string) ([]string, [][]any, error) {
 		return nil, nil, err
 	}
 	if resp.StatusCode != http.StatusOK {
+		// A rejected key is the one error worth naming in the footer, where PostHog's
+		// own sentence is too long to survive truncation.
+		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+			return nil, nil, fmt.Errorf("HTTP %d, key rejected", resp.StatusCode)
+		}
 		var e struct {
 			Detail string `json:"detail"`
 		}

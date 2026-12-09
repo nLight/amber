@@ -84,7 +84,8 @@ func (a *App) source(c *Config) Source {
 func (a *App) notice(c *Config) string {
 	if !a.demo && (c.PostHog.APIKey == "" || c.PostHog.Project == "") {
 		if c.Web.Enabled {
-			return "demo data: set the PostHog key at " + a.webURL(c)
+			// The address itself sits at the other end of the footer.
+			return "demo data: set the PostHog key in the web UI:"
 		}
 		return "demo data: set posthog.project and api_key in amber.json"
 	}
@@ -232,19 +233,41 @@ func ensureWiFi(limit time.Duration) bool {
 	return false
 }
 
+// localIP is the address to reach the web UI on. Wi-Fi comes first, then USB
+// networking, then anything else that is up, so the screen still shows a usable
+// address when the Kindle is on a cable or Wi-Fi has not associated yet.
 func localIP() string {
-	for _, name := range []string{"wlan0", "en0"} {
-		if ifc, err := net.InterfaceByName(name); err == nil {
-			if addrs, err := ifc.Addrs(); err == nil {
-				for _, addr := range addrs {
-					if ipn, ok := addr.(*net.IPNet); ok && ipn.IP.To4() != nil {
-						return ipn.IP.String()
-					}
-				}
+	byName := map[string]string{}
+	var other string
+	ifaces, err := net.Interfaces()
+	if err != nil {
+		return ""
+	}
+	for _, ifc := range ifaces {
+		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		addrs, err := ifc.Addrs()
+		if err != nil {
+			continue
+		}
+		for _, addr := range addrs {
+			ipn, ok := addr.(*net.IPNet)
+			if !ok || ipn.IP.To4() == nil || ipn.IP.IsLoopback() || ipn.IP.IsLinkLocalUnicast() {
+				continue
+			}
+			byName[ifc.Name] = ipn.IP.String()
+			if other == "" {
+				other = ipn.IP.String()
 			}
 		}
 	}
-	return "localhost"
+	for _, name := range []string{"wlan0", "en0", "usb0"} {
+		if ip := byName[name]; ip != "" {
+			return ip
+		}
+	}
+	return other
 }
 
 var fbinkMissing sync.Once
